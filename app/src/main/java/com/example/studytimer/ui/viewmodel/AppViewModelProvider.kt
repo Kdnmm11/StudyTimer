@@ -8,23 +8,26 @@ import com.example.studytimer.StudyApplication
 
 object AppViewModelProvider {
     val Factory = viewModelFactory {
-        // TimerViewModel 생성 규칙
+        // [수정] TimerViewModel (Application, Repository 전달)
         initializer {
-            TimerViewModel(studyApplication().repository)
+            TimerViewModel(
+                studyApplication(),
+                studyApplication().repository
+            )
         }
 
-        // HistoryViewModel 생성 규칙
-        initializer {
-            HistoryViewModel(studyApplication().repository)
-        }
-
-        // [핵심 추가] CategoryViewModel 생성 규칙
-        // 생성자가 (Application, Repository) 두 개를 필요로 하므로 아래와 같이 작성해야 합니다.
+        // [수정] CategoryViewModel (Application, Repository 전달)
+        // 지난번 런타임 에러 해결을 위해 꼭 추가해야 합니다.
         initializer {
             CategoryViewModel(
-                studyApplication(), // Application
-                studyApplication().repository // Repository
+                studyApplication(),
+                studyApplication().repository
             )
+        }
+
+        // HistoryViewModel (기존 유지)
+        initializer {
+            HistoryViewModel(studyApplication().repository)
         }
     }
 }

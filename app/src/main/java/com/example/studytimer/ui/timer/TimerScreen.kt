@@ -1,8 +1,13 @@
 package com.example.studytimer.ui.timer
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.PowerManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -34,6 +39,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.navigation.NavController
@@ -74,11 +80,29 @@ fun TimerScreen(
     )
     val currentCategory = categories[pagerState.currentPage]
 
-    // ----------------------------------------------------------------
-    // [기능 1] 뒤로가기 로직 (시스템 백 버튼 + 상단 버튼 공용)
-    // ----------------------------------------------------------------
+    // 현재 보고 있는 카테고리 정보를 ViewModel에 전달 (알림창 디자인용)
+    LaunchedEffect(currentCategory) {
+        viewModel.updateCurrentCategory(currentCategory)
+    }
+
+    // 알림 권한 요청 (Android 13+)
+    val context = LocalContext.current
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ -> // [수정] 사용하지 않는 변수는 '_'로 처리하여 경고 제거
+        // 권한 결과 처리 (필요 시 작성)
+    }
+
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    // 뒤로가기 로직
     val onBack = {
-        // 현재 흐르고 있는 시간이 있다면 저장 후 종료
         if (viewModel.elapsedTime > 0) {
             viewModel.finishTimer(currentCategory.name)
         } else {
@@ -87,12 +111,9 @@ fun TimerScreen(
         navController.popBackStack()
     }
 
-    // 시스템 뒤로가기 제스처 감지
     BackHandler(onBack = { onBack() })
 
-    // ----------------------------------------------------------------
-    // [기능 2] 페이지 스와이프 시 '이전 과목' 자동 저장 로직
-    // ----------------------------------------------------------------
+    // 페이지 스와이프 시 자동 저장
     LaunchedEffect(pagerState.currentPage) {
         val activeName = viewModel.activeCategoryName
         if (activeName != null && activeName != currentCategory.name) {
@@ -108,12 +129,9 @@ fun TimerScreen(
         label = "ColorAnimation"
     )
 
-    // UI 설정값
     val uiConfig = remember { UiConfig() }
-    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    // 앱 라이프사이클 감지 (홈 버튼 등으로 나갈 때 일시정지)
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
@@ -136,7 +154,7 @@ fun TimerScreen(
                 .statusBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // [0. 상단 뒤로가기 버튼]
+            // 상단 뒤로가기 버튼
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -149,7 +167,7 @@ fun TimerScreen(
                 }
             }
 
-            // [1. 상단 칩 (Chips)]
+            // 상단 칩
             Row(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
@@ -188,7 +206,7 @@ fun TimerScreen(
                 }
             }
 
-            // [2. 타이머 & 컨텐츠]
+            // 타이머 컨텐츠
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier
@@ -197,7 +215,6 @@ fun TimerScreen(
             ) { page ->
                 val pageCategory = categories[page]
 
-                // [기능 3] DB 시간 + 현재 세션 시간 합산 표시
                 val savedTotalTime by viewModel.getTodayCategoryTotalTime(pageCategory.name).collectAsState(initial = 0L)
                 val currentSessionTime = if (viewModel.activeCategoryName == pageCategory.name) viewModel.elapsedTime else 0L
                 val displayTime = savedTotalTime + currentSessionTime
@@ -207,7 +224,6 @@ fun TimerScreen(
                     verticalArrangement = Arrangement.Top,
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    // [타이머 원형 및 시간]
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier.size(uiConfig.timerSizeDp)
@@ -221,21 +237,16 @@ fun TimerScreen(
                             textColor = Color.Transparent
                         )
 
-                        // ----------------------------------------------------------------
-                        // [디자인 수정] 목표 달성 체크 아이콘 (반투명, 크기 UP, 위치 UP)
-                        // ----------------------------------------------------------------
+                        // 목표 달성 체크 아이콘
                         val isGoalReached = pageCategory.goalTime > 0 && displayTime >= pageCategory.goalTime
                         if (isGoalReached) {
                             Icon(
                                 imageVector = Icons.Filled.CheckCircle,
                                 contentDescription = "Goal Achieved",
-                                // [수정] 반투명 적용 (0.4f)
                                 tint = Color.White.copy(alpha = 0.4f),
                                 modifier = Modifier
                                     .align(Alignment.Center)
-                                    // [수정] 위로 더 이동 (-50dp -> -56dp)
                                     .offset(y = (-70).dp)
-                                    // [수정] 크기 증가 (32dp -> 50dp)
                                     .size(55.dp)
                             )
                         }
@@ -279,7 +290,6 @@ fun TimerScreen(
                         )
                     }
 
-                    // [카테고리 이름]
                     Text(
                         text = pageCategory.name,
                         fontSize = uiConfig.categoryTextSizeSp,
@@ -288,7 +298,6 @@ fun TimerScreen(
                         modifier = Modifier.verticalSpacing(uiConfig.gapTimerToCategoryDp)
                     )
 
-                    // [버튼]
                     Button(
                         onClick = {
                             val isRunningThis = viewModel.isRunning && viewModel.activeCategoryName == pageCategory.name
