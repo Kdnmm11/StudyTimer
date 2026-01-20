@@ -1,11 +1,8 @@
 package com.example.studytimer.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -39,7 +36,9 @@ import com.example.studytimer.ui.mypage.MyPageScreen
 import com.example.studytimer.ui.navigation.Screen
 import com.example.studytimer.ui.theme.SageGreen
 import com.example.studytimer.ui.timer.TimerScreen
+import com.example.studytimer.ui.viewmodel.AppViewModelProvider
 import com.example.studytimer.ui.viewmodel.CategoryViewModel
+import com.example.studytimer.ui.viewmodel.TimerViewModel
 import com.google.accompanist.systemuicontroller.rememberSystemUiController
 
 data class BottomNavItem(
@@ -55,12 +54,11 @@ fun StudyTimerApp() {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
-    // 뷰모델을 최상위에서 생성하여 공유 (데이터 유지를 위해)
+    // [수정 1] TimerViewModel을 여기서 생성하여 공유 (화면 이동 시 초기화 방지)
     val categoryViewModel: CategoryViewModel = viewModel()
+    val timerViewModel: TimerViewModel = viewModel(factory = AppViewModelProvider.Factory)
 
     val useDarkIcons = currentRoute != Screen.Timer.route
-    // 바텀바 표시 여부
-    val showBottomBar = currentRoute != Screen.Timer.route
 
     SideEffect {
         systemUiController.setStatusBarColor(color = Color.Transparent, darkIcons = useDarkIcons)
@@ -77,15 +75,7 @@ fun StudyTimerApp() {
         modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
         bottomBar = {
-            // [수정] if문 대신 AnimatedVisibility 사용
-            // 홈 화면 페이드인 속도(tween 700)와 비슷하게 맞추어 자연스럽게 등장시킴
-            AnimatedVisibility(
-                visible = showBottomBar,
-                enter = fadeIn(animationSpec = tween(500)) +
-                        slideInVertically(animationSpec = tween(500)) { it / 2 }, // 아래에서 반 정도 스르륵 올라옴
-                exit = fadeOut(animationSpec = tween(300)) +
-                        slideOutVertically(animationSpec = tween(300)) { it / 2 }
-            ) {
+            if (currentRoute != Screen.Timer.route) {
                 Row(
                     modifier = Modifier.fillMaxWidth().background(Color.Transparent).height(80.dp),
                     horizontalArrangement = Arrangement.SpaceAround,
@@ -127,8 +117,7 @@ fun StudyTimerApp() {
             }
         }
     ) { innerPadding ->
-        // 화면 전환 애니메이션 시간 설정
-        val timerEnterDuration = 300
+        val timerEnterDuration = 200
         val timerExitDuration = 700
 
         NavHost(
@@ -138,7 +127,6 @@ fun StudyTimerApp() {
         ) {
             composable(
                 route = Screen.Home.route,
-                // 타이머에서 돌아올 때 부드럽게 페이드인 (시간을 넉넉히 주어 바텀바와 조화롭게)
                 popEnterTransition = { fadeIn(animationSpec = tween(timerExitDuration)) },
                 exitTransition = { fadeOut(animationSpec = tween(timerEnterDuration)) }
             ) {
@@ -155,8 +143,10 @@ fun StudyTimerApp() {
                 enterTransition = { fadeIn(animationSpec = tween(timerEnterDuration)) },
                 popExitTransition = { fadeOut(animationSpec = tween(timerExitDuration)) }
             ) {
+                // [수정 2] 공유된 timerViewModel 전달
                 TimerScreen(
                     navController = navController,
+                    viewModel = timerViewModel,
                     categoryViewModel = categoryViewModel
                 )
             }
