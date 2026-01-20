@@ -6,19 +6,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.studytimer.data.local.StudyRecord
+import com.example.studytimer.data.repository.StudyRepository
 import com.example.studytimer.ui.theme.ThemeStudy
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 // UI에서 사용하는 카테고리 모델
 data class Category(
@@ -44,7 +49,10 @@ data class SavedCategory(
 
 typealias HistoryData = MutableMap<String, MutableMap<Long, Long>>
 
-class CategoryViewModel(application: Application) : AndroidViewModel(application) {
+class CategoryViewModel(
+    application: Application,
+    private val repository: StudyRepository // [수정] DB 사용을 위한 레포지토리 주입
+) : AndroidViewModel(application) {
 
     private val prefs = application.getSharedPreferences("study_timer_prefs", Context.MODE_PRIVATE)
     private val gson = Gson()
@@ -55,19 +63,51 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
     val activeCategories: List<Category>
         get() = _categories.filter { !it.isDeleted }
 
-    private val _history = mutableMapOf<String, MutableMap<Long, Long>>()
+    // [수정] DB 데이터를 실시간으로 반영하기 위한 Map (Key: CategoryName, Value: Seconds)
+    private val _todayStudyMap = mutableStateMapOf<String, Long>()
+
+    // [수정] 히스토리 화면용 선택된 날짜 데이터
+    private val _selectedDateStudyMap = mutableStateMapOf<String, Long>()
 
     var currentCategoryIndex by mutableIntStateOf(0)
     var historyUpdateTrigger by mutableIntStateOf(0)
 
-    // [신규] 타이머 상태 관리 (뷰모델로 이동하여 화면 이동 시에도 유지)
-    var currentSessionSeconds by mutableLongStateOf(0L) // 현재 세션에서 흐르고 있는 시간
+    // 타이머 상태 관리
+    var currentSessionSeconds by mutableLongStateOf(0L)
     var isTimerRunning by mutableStateOf(false)
     private var timerJob: Job? = null
 
     init {
         loadCategories()
-        loadHistory()
+        // [신규] 앱 시작 시 오늘 공부 기록 DB 관찰 시작
+        observeTodayStudyData()
+    }
+
+    // --- DB 데이터 관찰 ---
+    private fun observeTodayStudyData() {
+        viewModelScope.launch {
+            val today = LocalDate.now().format(DateTimeFormatter.ISO_DATE)
+            // Repository가 오늘 날짜의 카테고리별 총합을 Flow로 제공한다고 가정
+            repository.getTodayTotalTimePerCategory(today).collectLatest { list ->
+                _todayStudyMap.clear()
+                list.forEach { item ->
+                    _todayStudyMap[item.category] = item.totalTime
+                }
+            }
+        }
+    }
+
+    // 히스토리 화면에서 날짜 변경 시 데이터 로드
+    fun loadHistoryData(date: LocalDate) {
+        viewModelScope.launch {
+            _selectedDateStudyMap.clear()
+            val dateStr = date.format(DateTimeFormatter.ISO_DATE)
+            repository.getTodayTotalTimePerCategory(dateStr).collectLatest { list ->
+                list.forEach { item ->
+                    _selectedDateStudyMap[item.category] = item.totalTime
+                }
+            }
+        }
     }
 
     // --- 타이머 제어 함수 ---
@@ -95,24 +135,19 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
         timerJob?.cancel()
     }
 
-    // 타이머 종료 및 저장 (뒤로가기 시 호출)
+    // 타이머 종료 및 저장
     fun stopTimerAndSave() {
-        // [중요] 사용자가 원할 때만 저장하거나, 혹은 자동 저장 로직을 여기에 둠
-        // 여기서는 뒤로가기 시 현재까지 흐른 시간을 저장하고 세션을 초기화하는 로직입니다.
-        // 만약 '일시정지' 상태로 유지하고 싶다면 resetSession = false 로 처리해야 합니다.
-        // 여기서는 요청하신 대로 "기존에 했던 시간들이 저장" 되도록 저장 로직을 수행합니다.
-
         pauseTimer()
         if (currentSessionSeconds > 0) {
             val category = activeCategories.getOrNull(currentCategoryIndex)
             if (category != null) {
                 saveStudyRecord(category.id, currentSessionSeconds)
             }
-            currentSessionSeconds = 0 // 저장 후 초기화
+            currentSessionSeconds = 0
         }
     }
 
-    // --- 카테고리 관리 ---
+    // --- 카테고리 관리 (기존 유지) ---
     fun addCategory(name: String, symbol: String, goalTime: Long, color: Color) {
         val finalSymbol = if (symbol.isBlank() && name.isNotEmpty()) name.take(1) else symbol.take(1)
         _categories.add(Category(name = name, symbol = finalSymbol, goalTime = goalTime, color = color))
@@ -161,34 +196,62 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    // --- 공부 기록 관리 ---
+    // --- 공부 기록 관리 (DB 연동 수정) ---
     fun saveStudyRecord(categoryId: Long, seconds: Long, date: LocalDate = LocalDate.now()) {
-        val dateKey = date.toString()
-        val dailyMap = _history.getOrPut(dateKey) { mutableMapOf() }
-        val currentSeconds = dailyMap[categoryId] ?: 0L
-        dailyMap[categoryId] = currentSeconds + seconds
+        // 카테고리 ID로 이름을 찾아서 저장 (DB 스키마가 이름을 사용하는 경우)
+        val categoryName = _categories.find { it.id == categoryId }?.name ?: return
 
-        saveHistoryToPrefs()
-        historyUpdateTrigger++
-    }
-
-    fun getDailyStudyTime(categoryId: Long, date: LocalDate): Long {
-        return _history[date.toString()]?.get(categoryId) ?: 0L
-    }
-
-    fun getWeeklyStudyData(categoryId: Long, centerDate: LocalDate): List<Pair<LocalDate, Long>> {
-        val dayOfWeek = centerDate.dayOfWeek.value
-        val daysToSubtract = if (dayOfWeek == 7) 0 else dayOfWeek
-        val startOfWeek = centerDate.minusDays(daysToSubtract.toLong())
-
-        return (0..6).map { i ->
-            val date = startOfWeek.plusDays(i.toLong())
-            val time = getDailyStudyTime(categoryId, date)
-            date to time
+        viewModelScope.launch {
+            val record = StudyRecord(
+                category = categoryName,
+                startTime = System.currentTimeMillis() - (seconds * 1000),
+                endTime = System.currentTimeMillis(),
+                durationSeconds = seconds,
+                date = date.format(DateTimeFormatter.ISO_DATE)
+            )
+            repository.saveRecord(record)
+            // historyUpdateTrigger++ // DB Flow가 자동 업데이트하므로 트리거 불필요
         }
     }
 
-    // --- 내부 저장소 ---
+    // [수정] DB Map에서 데이터 조회
+    fun getDailyStudyTime(categoryId: Long, date: LocalDate): Long {
+        val categoryName = _categories.find { it.id == categoryId }?.name ?: return 0L
+
+        return if (date == LocalDate.now()) {
+            _todayStudyMap[categoryName] ?: 0L
+        } else {
+            _selectedDateStudyMap[categoryName] ?: 0L
+        }
+    }
+
+    // [수정] 주간 데이터 조회 (비동기, DB 사용)
+    suspend fun getWeeklyStudyData(categoryId: Long, centerDate: LocalDate): List<Pair<LocalDate, Long>> {
+        val categoryName = _categories.find { it.id == categoryId }?.name ?: return emptyList()
+
+        val dayOfWeek = centerDate.dayOfWeek.value
+        val daysToSubtract = if (dayOfWeek == 7) 0 else dayOfWeek
+        val startOfWeek = centerDate.minusDays(daysToSubtract.toLong())
+        val endOfWeek = startOfWeek.plusDays(6)
+
+        val records = repository.getWeeklyRecords(
+            categoryName,
+            startOfWeek.format(DateTimeFormatter.ISO_DATE),
+            endOfWeek.format(DateTimeFormatter.ISO_DATE)
+        )
+
+        val map = records.groupBy { it.date }.mapValues { entry ->
+            entry.value.sumOf { it.durationSeconds }
+        }
+
+        return (0..6).map { i ->
+            val date = startOfWeek.plusDays(i.toLong())
+            val dateStr = date.format(DateTimeFormatter.ISO_DATE)
+            date to (map[dateStr] ?: 0L)
+        }
+    }
+
+    // --- 내부 저장소 (카테고리만 Prefs 사용 유지) ---
     private fun saveCategories() {
         val savedList = _categories.map {
             SavedCategory(it.id, it.name, it.symbol, it.goalTime, it.color.value.toLong(), it.isDeleted, it.createdAt.toString())
@@ -218,23 +281,6 @@ class CategoryViewModel(application: Application) : AndroidViewModel(application
         } else {
             _categories.add(Category(name = "Study", symbol = "S", goalTime = 7200, color = ThemeStudy))
             saveCategories()
-        }
-    }
-
-    private fun saveHistoryToPrefs() {
-        val json = gson.toJson(_history)
-        prefs.edit().putString("history_data", json).apply()
-    }
-
-    private fun loadHistory() {
-        val json = prefs.getString("history_data", null)
-        if (json != null) {
-            try {
-                val type = object : TypeToken<HistoryData>() {}.type
-                val loadedMap: HistoryData = gson.fromJson(json, type)
-                _history.clear()
-                _history.putAll(loadedMap)
-            } catch (e: Exception) { e.printStackTrace() }
         }
     }
 }

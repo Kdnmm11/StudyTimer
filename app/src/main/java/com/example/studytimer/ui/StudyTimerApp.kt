@@ -54,8 +54,9 @@ fun StudyTimerApp() {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
-    // [수정 1] TimerViewModel을 여기서 생성하여 공유 (화면 이동 시 초기화 방지)
-    val categoryViewModel: CategoryViewModel = viewModel()
+    // [핵심 수정] Factory를 사용하여 뷰모델 생성 (DB Repository 주입을 위해 필수)
+    val categoryViewModel: CategoryViewModel = viewModel(factory = AppViewModelProvider.Factory)
+    // [추가 권장] TimerViewModel도 여기서 생성하여 공유하면 상태 관리가 더 수월할 수 있음 (선택 사항)
     val timerViewModel: TimerViewModel = viewModel(factory = AppViewModelProvider.Factory)
 
     val useDarkIcons = currentRoute != Screen.Timer.route
@@ -133,20 +134,24 @@ fun StudyTimerApp() {
                 HomeScreen(
                     navController = navController,
                     bottomPadding = innerPadding.calculateBottomPadding(),
-                    categoryViewModel = categoryViewModel
+                    categoryViewModel = categoryViewModel // 공유된 VM 전달
                 )
             }
-            composable(Screen.History.route) { HistoryScreen() }
+            composable(Screen.History.route) {
+                // HistoryScreen 내부에서도 뷰모델을 생성하지만, 여기서 공유된 것을 넘겨줄 수도 있습니다.
+                // 현재 구조상 HistoryScreen 내부에서 viewModel()을 호출하므로,
+                // HistoryScreen.kt 파일 내부에서도 factory = AppViewModelProvider.Factory 를 사용했는지 확인해야 합니다.
+                HistoryScreen(categoryViewModel = categoryViewModel)
+            }
             composable(Screen.MyPage.route) { MyPageScreen() }
             composable(
                 route = Screen.Timer.route,
                 enterTransition = { fadeIn(animationSpec = tween(timerEnterDuration)) },
                 popExitTransition = { fadeOut(animationSpec = tween(timerExitDuration)) }
             ) {
-                // [수정 2] 공유된 timerViewModel 전달
                 TimerScreen(
                     navController = navController,
-                    viewModel = timerViewModel,
+                    viewModel = timerViewModel, // [수정] 위에서 생성한 timerViewModel 전달
                     categoryViewModel = categoryViewModel
                 )
             }

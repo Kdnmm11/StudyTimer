@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.studytimer.ui.theme.*
+import com.example.studytimer.ui.viewmodel.AppViewModelProvider
 import com.example.studytimer.ui.viewmodel.Category
 import com.example.studytimer.ui.viewmodel.CategoryViewModel
 import java.time.LocalDate
@@ -44,27 +45,27 @@ val SoftGray = Color(0xFFF5F5F5)
 @RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun HistoryScreen(
-    categoryViewModel: CategoryViewModel = viewModel()
+    // [수정] Factory 사용
+    categoryViewModel: CategoryViewModel = viewModel(factory = AppViewModelProvider.Factory)
 ) {
     val today = remember { LocalDate.now() }
     var selectedDate by remember { mutableStateOf(today) }
+
+    // [신규] 날짜 선택 시 DB 데이터 로드
+    LaunchedEffect(selectedDate) {
+        categoryViewModel.loadHistoryData(selectedDate)
+    }
 
     // 모든 카테고리 가져오기
     val allCategories = categoryViewModel.allCategories
 
     // 선택된 날짜에 표시할 카테고리 필터링
-    val categoriesToShow = remember(allCategories, selectedDate) {
-        allCategories.filter { category ->
-            val studyTime = categoryViewModel.getDailyStudyTime(category.id, selectedDate)
+    val categoriesToShow = allCategories.filter { category ->
+        val studyTime = categoryViewModel.getDailyStudyTime(category.id, selectedDate)
+        val hasRecord = studyTime > 0
+        val isActiveAtThatTime = !category.isDeleted && !selectedDate.isBefore(category.createdAt)
 
-            // 1. 공부 기록이 있으면 무조건 표시
-            val hasRecord = studyTime > 0
-
-            // 2. 기록이 없어도, 삭제되지 않았고 + 그 당시에 존재했으면 표시
-            val isActiveAtThatTime = !category.isDeleted && !selectedDate.isBefore(category.createdAt)
-
-            hasRecord || isActiveAtThatTime
-        }
+        hasRecord || isActiveAtThatTime
     }
 
     val completedCount = categoriesToShow.count { category ->
@@ -113,10 +114,16 @@ fun HistoryScreen(
             items(categoriesToShow) { category ->
                 val spentTime = categoryViewModel.getDailyStudyTime(category.id, selectedDate)
 
+                // 주간 데이터 로드 (비동기)
+                var weeklyData by remember { mutableStateOf<List<Pair<LocalDate, Long>>>(emptyList()) }
+                LaunchedEffect(category, selectedDate) {
+                    weeklyData = categoryViewModel.getWeeklyStudyData(category.id, selectedDate)
+                }
+
                 ExpandableActivityCard(
                     category = category,
                     spentTime = spentTime,
-                    weeklyData = categoryViewModel.getWeeklyStudyData(category.id, selectedDate)
+                    weeklyData = weeklyData
                 )
             }
         }
@@ -321,7 +328,7 @@ fun ExpandableActivityCard(
 ) {
     var isExpanded by remember { mutableStateOf(false) }
     val progress = if (category.goalTime > 0) (spentTime.toFloat() / category.goalTime).coerceIn(0f, 1f) else 0f
-    val isCompleted = progress >= 1f
+    val isCompleted = category.goalTime > 0 && spentTime >= category.goalTime
 
     Card(
         shape = RoundedCornerShape(16.dp),
@@ -346,6 +353,7 @@ fun ExpandableActivityCard(
 
             // 시간 텍스트 Row
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                // [수정] 실제 공부 시간 그대로 표시 (초과해도 잘리지 않음)
                 Text(text = formatSecondsToMin(spentTime), fontSize = 12.sp, color = SageGreen, fontWeight = FontWeight.Bold)
                 Text(text = formatSecondsToMin(category.goalTime), fontSize = 12.sp, color = Color.Gray)
             }

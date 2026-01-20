@@ -49,6 +49,7 @@ import androidx.navigation.NavController
 import com.example.studytimer.ui.components.CategoryDialog
 import com.example.studytimer.ui.navigation.Screen
 import com.example.studytimer.ui.theme.*
+import com.example.studytimer.ui.viewmodel.AppViewModelProvider
 import com.example.studytimer.ui.viewmodel.Category
 import com.example.studytimer.ui.viewmodel.CategoryViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -62,7 +63,8 @@ import kotlin.math.roundToInt
 fun HomeScreen(
     navController: NavController,
     bottomPadding: Dp,
-    categoryViewModel: CategoryViewModel = viewModel()
+    // [수정] Factory 사용
+    categoryViewModel: CategoryViewModel = viewModel(factory = AppViewModelProvider.Factory)
 ) {
     var showDialog by remember { mutableStateOf(false) }
     var selectedCategory by remember { mutableStateOf<Category?>(null) }
@@ -122,7 +124,6 @@ fun HomeScreen(
 
                                 if (hitItem != null) {
                                     val categoryId = hitItem.key as? Long
-                                    // 실제 카테고리인지 확인
                                     if (categoryId != null && categories.any { it.id == categoryId }) {
                                         draggingId = categoryId
                                         draggingOffset = Offset(hitItem.offset.x.toFloat(), hitItem.offset.y.toFloat())
@@ -184,14 +185,12 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 헤더
             item(span = { GridItemSpan(2) }) { Column { Spacer(modifier = Modifier.height(10.dp)); HomeHeader() } }
             item(span = { GridItemSpan(2) }) { Spacer(modifier = Modifier.height(20.dp)) }
             item(span = { GridItemSpan(2) }) { Text(text = "Today's Focus", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.Black) }
             item(span = { GridItemSpan(2) }) { BigStatusCard(progress = progressPercent) }
             item(span = { GridItemSpan(2) }) { Spacer(modifier = Modifier.height(20.dp)) }
 
-            // 카테고리 헤더
             item(span = { GridItemSpan(2) }) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -200,7 +199,6 @@ fun HomeScreen(
                 ) {
                     Text(text = "Categories", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.Black)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        // 편집 모드 버튼
                         Box(
                             modifier = Modifier
                                 .size(32.dp)
@@ -212,7 +210,6 @@ fun HomeScreen(
                             Icon(Icons.Filled.Settings, "Edit Mode", tint = if (isEditMode) SageGreen else Color.Gray, modifier = Modifier.size(20.dp))
                         }
                         Spacer(modifier = Modifier.width(12.dp))
-                        // 추가 버튼
                         Box(
                             modifier = Modifier
                                 .offset(x = (-3).dp, y = (-0.7).dp)
@@ -230,7 +227,6 @@ fun HomeScreen(
                 }
             }
 
-            // 진짜 아이템들
             itemsIndexed(
                 items = categories,
                 key = { _, category -> category.id }
@@ -266,7 +262,6 @@ fun HomeScreen(
             }
         }
 
-        // 유령 카드
         if (draggingId != null) {
             val movingCategory = categories.find { it.id == draggingId }
             if (movingCategory != null) {
@@ -312,7 +307,6 @@ fun HomeScreen(
     }
 }
 
-// HomeHeader
 @Composable
 fun HomeHeader() {
     val currentHour = remember { LocalTime.now().hour }
@@ -343,7 +337,6 @@ fun HomeHeader() {
     }
 }
 
-// BigStatusCard
 @Composable
 fun BigStatusCard(progress: Float) {
     val percentText = (progress * 100).toInt()
@@ -391,7 +384,6 @@ fun GridTaskCard(
     val cardColor = if (isEditMode) category.color.copy(alpha = 0.4f) else category.color.copy(alpha = 0.2f)
     val borderStroke = if (isEditMode) BorderStroke(2.dp, SageGreen.copy(alpha = 0.5f)) else null
 
-    // [수정] 목표 달성 여부 체크
     val isCompleted = category.goalTime > 0 && spentTime >= category.goalTime
 
     Card(
@@ -403,9 +395,7 @@ fun GridTaskCard(
         elevation = CardDefaults.cardElevation(defaultElevation = if (isEditMode) 2.dp else 0.dp),
         border = borderStroke
     ) {
-        // [수정] Box로 감싸서 아이콘을 겹쳐 올릴 수 있게 함
         Box(modifier = Modifier.fillMaxSize()) {
-            // 1. 기존 내용 (Column)
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -421,6 +411,7 @@ fun GridTaskCard(
                 Column {
                     Text(text = category.name, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = category.color)
 
+                    // [수정] 실제 공부 시간 / 목표 시간 표시 (초과 시 100% 캡 없이 표시)
                     val spentMin = spentTime / 60
                     val goalMin = category.goalTime / 60
                     val timeText = if (category.goalTime > 0) "$spentMin m / $goalMin m" else "$spentMin m / Free"
@@ -434,16 +425,16 @@ fun GridTaskCard(
                 }
             }
 
-            // 2. [신규] 완료 체크 아이콘 (오른쪽 중앙)
+            // [신규] 완료 체크 아이콘
             if (isCompleted) {
                 Icon(
                     imageVector = Icons.Filled.CheckCircle,
                     contentDescription = "Completed",
-                    tint = category.color.copy(alpha = 0.4f), // 카테고리 색상에 맞춰 은은하게
+                    tint = category.color.copy(alpha = 0.4f),
                     modifier = Modifier
-                        .align(Alignment.CenterEnd) // 오른쪽 중앙 정렬
-                        .padding(end = 8.dp) // 약간의 여백
-                        .size(50.dp) // 적당히 큰 사이즈
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 8.dp)
+                        .size(50.dp)
                 )
             }
         }
