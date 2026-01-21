@@ -5,62 +5,50 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- 시계 외곽 원 (파스텔 핑크) -->
     <path
-        android:pathData="M54,26 A28,28 0 1,1 54,82 A28,28 0 1,1 54,26 Z"
+        android:pathData="M54,34 A20,20 0 1,1 54,74 A20,20 0 1,1 54,34 Z"
         android:strokeWidth="3.5"
         android:strokeColor="#E8B4B8"
         android:fillColor="#00000000"/>
 
-    <!-- 12시, 3시, 6시, 9시 마커 (세이지 그린) -->
     <path
-        android:pathData="M54,28 L54,32"
+        android:pathData="M54,36 L54,39"
         android:strokeWidth="2.5"
         android:strokeColor="#A7BEAE"
         android:strokeLineCap="round"/>
 
     <path
-        android:pathData="M80,54 L76,54"
+        android:pathData="M72,54 L69,54"
         android:strokeWidth="2.5"
         android:strokeColor="#A7BEAE"
         android:strokeLineCap="round"/>
 
     <path
-        android:pathData="M54,80 L54,76"
+        android:pathData="M54,72 L54,69"
         android:strokeWidth="2.5"
         android:strokeColor="#A7BEAE"
         android:strokeLineCap="round"/>
 
     <path
-        android:pathData="M28,54 L32,54"
+        android:pathData="M36,54 L39,54"
         android:strokeWidth="2.5"
         android:strokeColor="#A7BEAE"
         android:strokeLineCap="round"/>
 
-    <!-- 시침 (10시 방향) -->
     <path
-        android:pathData="M54,54 L45,42"
+        android:pathData="M54,54 L48,46"
         android:strokeWidth="3"
         android:strokeColor="#E8B4B8"
         android:strokeLineCap="round"/>
 
-    <!-- 분침 (2시 방향) -->
     <path
-        android:pathData="M54,54 L64,40"
+        android:pathData="M54,54 L61,44"
         android:strokeWidth="2.5"
         android:strokeColor="#A7BEAE"
         android:strokeLineCap="round"/>
 
-    <!-- 중앙 점 -->
     <path
-        android:pathData="M54,54 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"
+        android:pathData="M54,54 m-2.5,0 a2.5,2.5 0 1,0 5,0 a2.5,2.5 0 1,0 -5,0"
         android:fillColor="#E8B4B8"/>
-
-    <!-- H 문자 (하단) -->
-    <path
-        android:pathData="M42,88 L42,98 M42,93 L48,93 M48,88 L48,98"
-        android:strokeWidth="2.2"
-        android:strokeColor="#E8B4B8"
-        android:strokeLineCap="round"/>
 
 </vector>
